@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Сапёр - найди бомбы!</title>
+    <style>
+        body {
+            background: #2a2a2a;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        h1 {
+            color: #ff4444;
+            text-shadow: 2px 2px 0 #880000;
+        }
+        
+        .game-container {
+            background: #444;
+            display: inline-block;
+            padding: 20px;
+            border-radius: 10px;
+        }
+        
+        table {
+            margin: 0 auto;
+            border-collapse: collapse;
+        }
+        
+        td {
+            width: 35px;
+            height: 35px;
+            text-align: center;
+            vertical-align: middle;
+            border: 1px solid #666;
+            background: #bbb;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 18px;
+        }
+        
+        td.revealed {
+            background: #ddd;
+        }
+        
+        td.bomb {
+            background: #ff4444;
+            color: white;
+        }
+        
+        .info {
+            margin-top: 20px;
+            font-size: 20px;
+            color: white;
+        }
+        
+        button {
+            margin-top: 20px;
+            padding: 10px 30px;
+            font-size: 18px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        .flag-mode {
+            background: #ff9800;
+            margin-right: 10px;
+        }
+        
+        .stats {
+            font-size: 24px;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<h1>💣 САПЁР 💣</h1>
+<div class="game-container">
+    <div class="stats">
+        🚩 Флажков: <span id="flagCount">0</span> | 💣 Бомб: <span id="bombCount">10</span>
+    </div>
+    <div id="board"></div>
+    <div class="info">
+        <button id="flagBtn" class="flag-mode">🚩 Режим флажка</button>
+        <button id="resetBtn">🔄 Новая игра</button>
+    </div>
+    <div class="info" id="message"></div>
+</div>
+
+<script>
+    // Размеры поля
+    const ROWS = 8;
+    const COLS = 8;
+    const BOMBS = 10;
+    
+    let board = [];
+    let revealed = [];
+    let flags = [];
+    let gameOver = false;
+    let flagMode = false;
+    
+    // Создаём новую игру
+    function initGame() {
+        // Создаём пустое поле
+        board = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+        revealed = Array(ROWS).fill().map(() => Array(COLS).fill(false));
+        flags = Array(ROWS).fill().map(() => Array(COLS).fill(false));
+        gameOver = false;
+        
+        // Расставляем бомбы
+        let bombsPlaced = 0;
+        while (bombsPlaced < BOMBS) {
+            let row = Math.floor(Math.random() * ROWS);
+            let col = Math.floor(Math.random() * COLS);
+            if (board[row][col] !== -1) {
+                board[row][col] = -1;
+                bombsPlaced++;
+            }
+        }
+        
+        // Считаем цифры вокруг бомб
+        for (let i = 0; i < ROWS; i++) {
+            for (let j = 0; j < COLS; j++) {
+                if (board[i][j] === -1) continue;
+                let count = 0;
+                for (let di = -1; di <= 1; di++) {
+                    for (let dj = -1; dj <= 1; dj++) {
+                        let ni = i + di, nj = j + dj;
+                        if (ni >= 0 && ni < ROWS && nj >= 0 && nj < COLS && board[ni][nj] === -1) {
+                            count++;
+                        }
+                    }
+                }
+                board[i][j] = count;
+            }
+        }
+        
+        updateFlagDisplay();
+        renderBoard();
+        document.getElementById("message").innerHTML = "";
+    }
+    
+    // Обновляем счётчик флажков
+    function updateFlagDisplay() {
+        let flagCount = flags.flat().filter(f => f).length;
+        document.getElementById("flagCount").innerText = flagCount;
+    }
+    
+    // Открываем все бомбы (при проигрыше)
+    function revealAllBombs() {
+        for (let i = 0; i < ROWS; i++) {
+            for (let j = 0; j < COLS; j++) {
+                if (board[i][j] === -1) {
+                    revealed[i][j] = true;
+                }
+            }
+        }
+        renderBoard();
+    }
+    
+    // Открываем клетку
+    function revealCell(row, col) {
+        if (gameOver) return;
+        if (flags[row][col]) return;
+        if (revealed[row][col]) return;
+        
+        if (board[row][col] === -1) {
+            // Бомба! Проигрыш
+            revealed[row][col] = true;
+            gameOver = true;
+            revealAllBombs();
+            document.getElementById("message").innerHTML = "💀 ТЫ ПРОИГРАЛ! Бомба взорвалась! 💀";
+            document.getElementById("message").style.color = "#ff4444";
+            renderBoard();
+            return;
+        }
+        
+        // Открываем клетку
+        openCell(row, col);
+        
+        // Проверка победы
+        let unrevealedSafe = 0;
+        for (let i = 0; i < ROWS; i++) {
+            for (let j = 0; j < COLS; j++) {
+                if (board[i][j] !== -1 && !revealed[i][j]) {
+                    unrevealedSafe++;
+                }
+            }
+        }
+        
+        if (unrevealedSafe === 0) {
+            gameOver = true;
+            document.getElementById("message").innerHTML = "🎉 ПОБЕДА! Ты обезвредил все бомбы! 🎉";
+            document.getElementById("message").style.color = "#4CAF50";
+        }
+        
+        renderBoard();
+    }
+    
+    // Рекурсивное открытие пустых клеток
+    function openCell(row, col) {
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
+        if (revealed[row][col]) return;
+        if (flags[row][col]) return;
+        if (board[row][col] === -1) return;
+        
+        revealed[row][col] = true;
+        
+        if (board[row][col] === 0) {
+            for (let di = -1; di <= 1; di++) {
+                for (let dj = -1; dj <= 1; dj++) {
+                    openCell(row + di, col + dj);
+                }
+            }
+        }
+    }
+    
+    // Переключение флажка
+    function toggleFlag(row, col) {
+        if (gameOver) return;
+        if (revealed[row][col]) return;
+        
+        flags[row][col] = !flags[row][col];
+        updateFlagDisplay();
+        renderBoard();
+    }
+    
+    // Рисуем игровое поле
+    function renderBoard() {
+        const boardElement = document.getElementById("board");
+        boardElement.innerHTML = "";
+        
+        let table = document.createElement("table");
+        
+        for (let i = 0; i < ROWS; i++) {
+            let tr = document.createElement("tr");
+            for (let j = 0; j < COLS; j++) {
+                let td = document.createElement("td");
+                
+                if (revealed[i][j]) {
+                    td.classList.add("revealed");
+                    if (board[i][j] === -1) {
+                        td.classList.add("bomb");
+                        td.innerHTML = "💣";
+                    } else if (board[i][j] > 0) {
+                        td.innerHTML = board[i][j];
+                        // Цвета для цифр
+                        let colors = ["", "#0000ff", "#008000", "#ff0000", "#000080", "#800000", "#008080", "#000000"];
+                        td.style.color = colors[board[i][j]] || "#000";
+                    } else {
+                        td.innerHTML = "";
+                    }
+                } else if (flags[i][j]) {
+                    td.innerHTML = "🚩";
+                    td.style.fontSize = "20px";
+                } else {
+                    td.innerHTML = "";
+                }
+                
+                // Обработчики кликов
+                const row = i, col = j;
+                td.onclick = function(e) {
+                    e.stopPropagation();
+                    if (flagMode) {
+                        toggleFlag(row, col);
+                    } else {
+                        revealCell(row, col);
+                    }
+                };
+                
+                td.oncontextmenu = function(e) {
+                    e.preventDefault();
+                    toggleFlag(row, col);
+                    return false;
+                };
+                
+                tr.appendChild(td);
+            }
+            table.appendChild(tr);
+        }
+        
+        boardElement.appendChild(table);
+    }
+    
+    // Кнопка новой игры
+    document.getElementById("resetBtn").onclick = function() {
+        initGame();
+    };
+    
+    // Кнопка режима флажка
+    document.getElementById("flagBtn").onclick = function() {
+        flagMode = !flagMode;
+        this.style.background = flagMode ? "#ff5722" : "#4CAF50";
+        this.innerHTML = flagMode ? "🔨 Режим клика" : "🚩 Режим флажка";
+    };
+    
+    // Запускаем игру
+    initGame();
+</script>
+
+</body>
+</html>
